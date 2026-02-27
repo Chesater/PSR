@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>石头剪刀布 · 终极混沌版</title>
+<style>
+body{
+    font-family:Arial;
+    text-align:center;
+    background:#111;
+    color:white;
+}
+button{
+    padding:10px 20px;
+    margin:5px;
+    font-size:16px;
+}
+#arena{
+    background:#000;
+    border:3px solid white;
+    margin:20px auto;
+    display:none;
+}
+</style>
+</head>
+<body>
+
+<h1>石头剪刀布 · 终极混沌版</h1>
+
+<div id="game">
+    <p id="roundInfo">有效对局 0 / 20</p>
+    <button onclick="play('rock')">🪨 石头</button>
+    <button onclick="play('scissors')">✂️ 剪刀</button>
+    <button onclick="play('paper')">📄 布</button>
+    <p id="result"></p>
+    <p>玩家物品: <span id="playerCount">0</span> |
+       电脑物品: <span id="cpuCount">0</span></p>
+</div>
+
+<canvas id="arena" width="1000" height="600"></canvas>
+<br>
+<button id="speedBtn" onclick="activateSpeed()" style="display:none;">⚡ 开启10倍速模式</button>
+<button id="restartBtn" onclick="restart()" style="display:none;">重新开始</button>
+
+<script>
+
+let validRounds = 0;
+let maxRounds = 20;
+let playerItems = [];
+let cpuItems = [];
+
+const choices = ["rock","paper","scissors"];
+const emojiMap = {
+    rock:"🪨",
+    paper:"📄",
+    scissors:"✂️"
+};
+
+function getRandomChoice(){
+    return choices[Math.floor(Math.random()*3)];
+}
+
+function judge(a,b){
+    if(a===b) return 0;
+    if((a==="rock"&&b==="scissors")||
+       (a==="scissors"&&b==="paper")||
+       (a==="paper"&&b==="rock")) return 1;
+    return -1;
+}
+
+function play(playerChoice){
+    if(validRounds>=maxRounds) return;
+
+    let cpuChoice = getRandomChoice();
+    let res = judge(playerChoice,cpuChoice);
+
+    let text = `你出 ${emojiMap[playerChoice]}，电脑出 ${emojiMap[cpuChoice]}。`;
+
+    if(res===1){
+        validRounds++;
+        playerItems.push(playerChoice,playerChoice);
+        text+=" 你赢了！（+2）";
+    }else if(res===-1){
+        validRounds++;
+        cpuItems.push(cpuChoice,cpuChoice);
+        text+=" 电脑赢了！（+2）";
+    }else{
+        text+=" 平局！（不计入）";
+    }
+
+    document.getElementById("result").innerText=text;
+    document.getElementById("roundInfo").innerText=`有效对局 ${validRounds} / 20`;
+    document.getElementById("playerCount").innerText=playerItems.length;
+    document.getElementById("cpuCount").innerText=cpuItems.length;
+
+    if(validRounds>=maxRounds){
+        setTimeout(startFinalBattle,1000);
+    }
+}
+
+//////////////////// 战斗 ////////////////////
+
+let canvas=document.getElementById("arena");
+let ctx=canvas.getContext("2d");
+let objects=[];
+let animationId;
+
+const G = 0.05;
+let battleStartTime=0;
+let speedMode=false;
+let speedUsed=false;
+
+function createObject(type,side){
+    let radius=14+Math.random()*14;
+    let mass=radius*radius;
+    let baseSpeed=(Math.random()-0.5)*3;
+
+    let obj={
+        type:type,
+        side:side,
+        x:Math.random()*(canvas.width-radius*2)+radius,
+        y:Math.random()*(canvas.height-radius*2)+radius,
+        vx:baseSpeed,
+        vy:(Math.random()-0.5)*3,
+        r:radius,
+        mass:mass,
+        shield:0,
+        fusionCount:0,
+        invincible:0
+    };
+
+    if(speedMode){
+        obj.vx*=10;
+        obj.vy*=10;
+    }
+
+    return obj;
+}
+
+function startFinalBattle(){
+    document.getElementById("game").style.display="none";
+    canvas.style.display="block";
+
+    objects=[];
+    playerItems.forEach(t=>objects.push(createObject(t,"player")));
+    cpuItems.forEach(t=>objects.push(createObject(t,"cpu")));
+
+    battleStartTime=Date.now();
+
+    animate();
+}
+
+function activateSpeed(){
+    if(speedUsed) return;
+
+    speedUsed=true;
+    speedMode=true;
+    document.getElementById("speedBtn").disabled=true;
+
+    objects.forEach(o=>{
+        o.vx*=10;
+        o.vy*=10;
+    });
+}
+
+function update(){
+
+    let now=Date.now();
+
+    // 60秒后显示按钮
+    if(!speedUsed && now-battleStartTime>60000){
+        document.getElementById("speedBtn").style.display="inline-block";
+    }
+
+    // 引力
+    for(let i=0;i<objects.length;i++){
+        for(let j=i+1;j<objects.length;j++){
+            let a=objects[i];
+            let b=objects[j];
+
+            let dx=b.x-a.x;
+            let dy=b.y-a.y;
+            let dist=Math.sqrt(dx*dx+dy*dy)+0.1;
+
+            let force=G*a.mass*b.mass/(dist*dist);
+            let fx=force*dx/dist;
+            let fy=force*dy/dist;
+
+            a.vx+=fx/a.mass;
+            a.vy+=fy/a.mass;
+            b.vx-=fx/b.mass;
+            b.vy-=fy/b.mass;
+        }
+    }
+
+    // 移动
+    for(let obj of objects){
+        obj.x+=obj.vx;
+        obj.y+=obj.vy;
+
+        if(obj.x<obj.r||obj.x>canvas.width-obj.r) obj.vx*=-1;
+        if(obj.y<obj.r||obj.y>canvas.height-obj.r) obj.vy*=-1;
+    }
+
+    // 碰撞
+    for(let i=0;i<objects.length;i++){
+        for(let j=i+1;j<objects.length;j++){
+
+            let a=objects[i];
+            let b=objects[j];
+
+            let dx=b.x-a.x;
+            let dy=b.y-a.y;
+            let dist=Math.sqrt(dx*dx+dy*dy);
+
+            if(dist<a.r+b.r){
+
+                // 同方融合（仅一次）
+                if(a.side===b.side && a.fusionCount===0 && b.fusionCount===0){
+
+                    let newMass=a.mass+b.mass;
+                    let newR=Math.sqrt(newMass);
+                    let newType=choices[Math.floor(Math.random()*3)];
+
+                    let newObj=createObject(newType,a.side);
+                    newObj.mass=newMass;
+                    newObj.r=newR;
+                    newObj.x=(a.x+b.x)/2;
+                    newObj.y=(a.y+b.y)/2;
+                    newObj.vx=(a.vx+b.vx)/2;
+                    newObj.vy=(a.vy+b.vy)/2;
+                    newObj.shield=Math.min(1,a.shield+b.shield);
+                    newObj.fusionCount=1;
+
+                    objects.splice(j,1);
+                    objects.splice(i,1);
+                    objects.push(newObj);
+                    i--;
+                    break;
+                }
+
+                if(a.side!==b.side){
+
+                    if(a.invincible>now||b.invincible>now) continue;
+
+                    let res=judge(a.type,b.type);
+
+                    if(res===0){
+                        let big=a.mass>b.mass?a:b;
+                        let small=a.mass>b.mass?b:a;
+
+                        if(big.shield===0){
+                            big.shield=1;
+                            objects.splice(objects.indexOf(small),1);
+                            j--;
+                        }
+                    }
+                    else if(res===1){
+                        if(b.shield>0){
+                            b.shield=0;
+                            b.invincible=now+2000;
+                        }else{
+                            objects.splice(j,1);
+                            j--;
+                        }
+                    }
+                    else{
+                        if(a.shield>0){
+                            a.shield=0;
+                            a.invincible=now+2000;
+                        }else{
+                            objects.splice(i,1);
+                            i--;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    let now=Date.now();
+
+    for(let obj of objects){
+
+        ctx.beginPath();
+        ctx.arc(obj.x,obj.y,obj.r,0,Math.PI*2);
+
+        if(obj.invincible>now){
+            ctx.fillStyle="rgba(255,255,0,0.3)";
+        }else{
+            ctx.fillStyle=obj.side==="player"?
+                "rgba(0,255,255,0.15)":
+                "rgba(255,0,0,0.15)";
+        }
+
+        ctx.fill();
+
+        ctx.font=obj.r+"px Arial";
+        ctx.textAlign="center";
+        ctx.textBaseline="middle";
+        ctx.fillStyle=obj.side==="player"?"cyan":"red";
+        ctx.fillText(emojiMap[obj.type],obj.x,obj.y);
+
+        if(obj.shield>0){
+            ctx.fillStyle="yellow";
+            ctx.font="14px Arial";
+            ctx.fillText("🛡",obj.x,obj.y-obj.r-6);
+        }
+    }
+}
+
+function animate(){
+    update();
+    draw();
+
+    let playerLeft=objects.filter(o=>o.side==="player").length;
+    let cpuLeft=objects.filter(o=>o.side==="cpu").length;
+
+    if(playerLeft===0||cpuLeft===0){
+        cancelAnimationFrame(animationId);
+        setTimeout(()=>{
+            if(playerLeft>cpuLeft) alert("最终胜利：玩家获胜！");
+            else if(cpuLeft>playerLeft) alert("最终胜利：电脑获胜！");
+            else alert("最终平局！");
+            document.getElementById("restartBtn").style.display="inline-block";
+        },500);
+        return;
+    }
+
+    animationId=requestAnimationFrame(animate);
+}
+
+function restart(){
+    validRounds=0;
+    playerItems=[];
+    cpuItems=[];
+    objects=[];
+    speedMode=false;
+    speedUsed=false;
+
+    document.getElementById("game").style.display="block";
+    canvas.style.display="none";
+    document.getElementById("restartBtn").style.display="none";
+    document.getElementById("speedBtn").style.display="none";
+    document.getElementById("speedBtn").disabled=false;
+
+    document.getElementById("roundInfo").innerText="有效对局 0 / 20";
+    document.getElementById("playerCount").innerText=0;
+    document.getElementById("cpuCount").innerText=0;
+    document.getElementById("result").innerText="";
+}
+
+</script>
+</body>
+</html>
